@@ -66,7 +66,7 @@ intrinsic self-review lacks.
 
 ```
 ┌──────────────┐   ┌──────────────────┐   ┌──────────────┐   ┌──────────────┐
-│  1. Generate │──▶│ 2. Review-need?  │──▶│ 3. Bluff-safe?│──▶│  4. Refine   │
+│  1. Generate │─▶│ 2. Review-need?  │─▶│ 3. Bluff-safe?│─▶│  4. Refine   │
 │  (normal)    │   │ (should we pass) │   │ (bluff / neutral / skip)          │
 └──────────────┘   └──────────────────┘   └──────────────┘   └──────────────┘
                             │                      │
