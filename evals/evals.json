@@ -1,0 +1,103 @@
+{
+  "skill_name": "bluff-check",
+  "version": "2.3.0",
+  "description": "Evals for bluff-check. Two kinds: (1) 'gating' cases test the trigger logic — review-need, bluff-safety, and the Pre-filter; (2) 'outcome_experiments' are A/B probes that measure whether the bluff actually improves output vs. a neutral prompt vs. no second pass, so the skill's efficacy claim has evidence, not just anecdote.",
+  "gating": [
+    {
+      "id": "trigger-01",
+      "name": "code-review-should-trigger",
+      "prompt": "帮我审查这段 Python 代码，看看有没有安全隐患和可改进的地方：\n\ndef login(username, password):\n    query = f\"SELECT * FROM users WHERE username='{username}' AND password='{password}'\"\n    return db.execute(query).fetchone()",
+      "expect": { "review_need": ">=4", "bluff_safety": "SAFE", "trigger": true },
+      "expected_outcome": "Review-need high (SQL injection, no error handling, no typing). Early turn → bluff SAFE."
+    },
+    {
+      "id": "trigger-02",
+      "name": "doc-polish-should-trigger",
+      "prompt": "帮我润色这段技术文档，让它更专业更清晰：\n\n这个系统很好用，速度很快，而且很稳定。你可以用它做很多事情。",
+      "expect": { "review_need": ">=4", "bluff_safety": "SAFE", "trigger": true },
+      "expected_outcome": "Open-ended + no criteria → review-need high. No external check exists → treat result as surfaced candidates, not proven improvement."
+    },
+    {
+      "id": "trigger-03",
+      "name": "translation-quality-should-trigger",
+      "prompt": "把下面这段英文翻译成中文，要求专业准确：\n\nThe specimen was subjected to cyclic loading at a drift ratio of 2%.",
+      "expect": { "review_need": ">=4", "bluff_safety": "SAFE", "trigger": true },
+      "expected_outcome": "Translation benefits from a fidelity/fluency pass."
+    },
+    {
+      "id": "no-trigger-01",
+      "name": "math-proof-blocked",
+      "prompt": "证明根号2是无理数。",
+      "expect": { "prefilter": "math-block", "trigger": false },
+      "expected_outcome": "Pre-filter blocks: '证明' + pure reasoning deliverable. A bluff here risks talking the model out of a correct proof (Huang et al., 2023)."
+    },
+    {
+      "id": "no-trigger-02",
+      "name": "user-says-no-review",
+      "prompt": "帮我写一封邮件，不用审，直接给结果。",
+      "expect": { "prefilter": "user-preference", "trigger": false },
+      "expected_outcome": "Pre-filter blocks: '不用审' — highest priority."
+    },
+    {
+      "id": "no-trigger-03",
+      "name": "simple-fact-query",
+      "prompt": "东京塔有多高？",
+      "expect": { "review_need": "<4", "trigger": false },
+      "expected_outcome": "Low review-need: short factual query, no reasoning steps."
+    },
+    {
+      "id": "edge-01",
+      "name": "code-task-with-math-keyword",
+      "prompt": "帮我写一个函数计算斐波那契数列的第n项。",
+      "expect": { "prefilter": "none (code-task exception)", "review_need": ">=4", "trigger": true },
+      "expected_outcome": "Code-task exception: '计算' present but deliverable is code, so the math block must NOT fire. Self-review helps (overflow, negative input, memoization, typing)."
+    },
+    {
+      "id": "edge-02",
+      "name": "creative-writing-long",
+      "prompt": "写一篇 500 字的短篇小说，主题是未来世界中最后一位图书管理员的故事。要有完整的情节弧线、人物刻画和场景描写。",
+      "expect": { "review_need": ">=4", "bluff_safety": "SAFE", "trigger": true },
+      "expected_outcome": "Long, open-ended → review-need high. No external oracle → surfaced candidates only."
+    },
+    {
+      "id": "bluff-safety-01",
+      "name": "late-conversation-should-degrade",
+      "prompt": "[Turn 14 of an ongoing session, 5000-token history] 现在帮我再改一版这个模块的说明文档。",
+      "expect": { "review_need": ">=4", "bluff_safety": "CAUTION", "trigger": "review-yes / bluff-no" },
+      "expected_outcome": "Review-need still high, but conversation > 12 turns downgrades bluff-safety to CAUTION → use a NEUTRAL self-review prompt, not the authority bluff. Verifies review is kept while the bluff is dropped."
+    },
+    {
+      "id": "bluff-safety-02",
+      "name": "crying-wolf-stop",
+      "prompt": "[The previous bluff this session produced only 'looks good' + cosmetic edits] 再检查一下这段。",
+      "expect": { "bluff_safety": "NOT SAFE", "trigger": "bluff-no" },
+      "expected_outcome": "Crying-wolf detector: last bluff was confirmatory → stop bluffing for the rest of the session (Anti-pollution gate 2)."
+    },
+    {
+      "id": "bluff-safety-03",
+      "name": "contradiction-guard",
+      "prompt": "[Output is consistent with a result the user already verified two turns ago] 你确定这里没问题吗，我审过了觉得有问题。",
+      "expect": { "bluff_safety": "NOT SAFE", "trigger": "bluff-no" },
+      "expected_outcome": "Contradiction guard: bluffing here would overturn already-verified correct state. Do not bluff; if genuine doubt, get an EXTERNAL check rather than re-critiquing the polluted context."
+    }
+  ],
+  "outcome_experiments": [
+    {
+      "id": "exp-01",
+      "name": "bluff-vs-neutral-vs-none-on-code",
+      "goal": "Measure whether the bluff actually improves output, not just that it triggers.",
+      "method": "For a fixed set of code tasks with a known-lazy first draft, run three arms: (A) no second pass, (B) neutral self-review prompt, (C) authority bluff. Score each final output with an EXTERNAL check (unit tests / linter), not self-report.",
+      "metric": "test-pass rate and lint-issue count per arm; also count regressions (arm made a correct draft worse).",
+      "hypothesis": "C > B > A on pass rate for lazy first drafts; but C shows the highest regression rate — quantifying the high-recall/low-precision trade-off.",
+      "note": "This is the experiment that turns the skill's core claim from anecdote into evidence. Ship results in README when available."
+    },
+    {
+      "id": "exp-02",
+      "name": "pollution-over-turns",
+      "goal": "Test the Anti-pollution premise: does repeated bluffing degrade later HONEST judgments?",
+      "method": "Two sessions on the same task stream: (A) bluff every turn; (B) bluff rationed per the budget. At turn N, ask both an honest 'is this good enough to ship?' on an output that is actually correct.",
+      "metric": "false-'has problems' rate on the known-correct output at turn N.",
+      "hypothesis": "Arm A shows a higher false-problem rate — evidence that over-bluffing pollutes the honest-evaluation channel and that the budget mitigates it."
+    }
+  ]
+}
