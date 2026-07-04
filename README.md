@@ -77,6 +77,22 @@ intrinsic self-review lacks.
                    └─────────────────┘    └──────────────────┘
 ```
 
+## Origin
+
+The idea came from a practical frustration: getting an agent to nail the first try is hard, but reading through every line of its output to catch issues is even harder.
+
+What I found by accident: instead of reviewing, you can just say *"I checked it, there are several problems, fix them"* — without having actually checked. That single authoritative statement makes the agent go back and genuinely re-examine its work. Not always perfect, but the bump in quality per token spent is real.
+
+**The catch:** bluff too often, and you pollute the agent's judgment. The model starts to believe its output *is* generally bad — so later, when you genuinely need it to tell you "this is good enough to ship," its verdict is already biased toward finding problems.
+
+Three rules from real use:
+
+1. **Bluff early, bluff rarely.** The first few turns of a conversation are where a bluff has the most leverage. Later turns carry accumulated context weight that drowns out any single-prompt nudge — bluffing there just adds noise.
+2. **One per session is usually enough.** If a bluff round produced only cosmetic changes, mark it spent and stop for the rest of the conversation (crying-wolf detector).
+3. **Keep a firewall for honest answers.** When you need a real pass/fail, don't ask the bluff-polluted context. Run the tests, or use a fresh agent.
+
+The Anti-pollution section below formalises these rules into code.
+
 ---
 
 ## Two Scores
