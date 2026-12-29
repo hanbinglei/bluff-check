@@ -1,0 +1,38 @@
+name: Package v2.3.0
+on:
+  push:
+    branches: ['package/v2.3.0-502706160']
+permissions:
+  contents: write
+jobs:
+  upload:
+    if: github.repository == 'hanbinglei/bluff-check' && github.actor == 'hanbinglei'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '2a946f35541d00070f21537a73906ce74dd1e9e7'
+          persist-credentials: false
+      - name: Build and compare every file with the tested package
+        shell: bash
+        run: |
+          TZ=Asia/Tokyo git archive -o bluff-check-v2.3.0.zip --format=zip --prefix=bluff-check/ 2a946f35541d00070f21537a73906ce74dd1e9e7 -- LICENSE README.md README.zh.md SKILL.md evals examples references
+          python3 - <<'PYTHON'
+          import hashlib,zipfile
+          for name, expected in {'bluff-check-v2.3.0.zip': '9170d6a23b610f0392cbbd2687ed03c3d5109fba283f6a69ae73e8365f03975f'}.items():
+              d=hashlib.sha256()
+              with zipfile.ZipFile(name) as z:
+                  for n in sorted(z.namelist()):
+                      if not n.endswith('/'):
+                          with z.open(n) as f: d.update(n.encode()+b'\0'+hashlib.file_digest(f,'sha256').digest())
+              if d.hexdigest()!=expected: raise ValueError(name)
+              print('Verified package contents',name)
+          PYTHON
+      - name: Attach only to draft 502706160
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh api repos/hanbinglei/bluff-check/releases/502706160 | jq -e '.draft and .tag_name == "v2.3.0" and .target_commitish == "2a946f35541d00070f21537a73906ce74dd1e9e7" and (.assets | length) == 0'
+          gh release upload v2.3.0 --repo hanbinglei/bluff-check bluff-check-v2.3.0.zip
